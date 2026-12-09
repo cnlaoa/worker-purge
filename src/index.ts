@@ -5,6 +5,7 @@ import { migrate } from "./lib/db.js";
 import { verifySession, buildSessionCookie, validatePassword, RateLimiter, SESSION_COOKIE } from "./lib/auth.js";
 import { accessConfigured, verifyAccessJwt } from "./lib/access.js";
 import { handleAdmin } from "./api/admin.js";
+import { handleMcp } from "./mcp.js";
 import { authenticateKey, resolveTarget } from "./router.js";
 import { listKeyModels } from "./models.js";
 import { dispatch } from "./dispatch.js";
@@ -84,7 +85,7 @@ export default {
     // 宽容匹配：/chat/completions、/v1/chat/completions、/v1/v1/chat/completions 都接受
     const isChatPath = url.pathname.endsWith("/chat/completions");
     const isMessagesPath = url.pathname.endsWith("/messages");
-    const databasePath = MODEL_PATHS.has(url.pathname) || isChatPath || isMessagesPath || url.pathname.startsWith("/api/");
+    const databasePath = MODEL_PATHS.has(url.pathname) || isChatPath || isMessagesPath || url.pathname === "/mcp" || url.pathname.startsWith("/api/");
     if (!databasePath) return j({ error: { message: "not found" } }, 404, cors);
     try {
       await migrate(env);
@@ -97,6 +98,9 @@ export default {
     if (request.method === "POST" && (isChatPath || isMessagesPath)) {
       return withCors(await handleGateway(request, env, ctx, isMessagesPath ? "anthropic" : "openai", cors), cors);
     }
+
+    // MCP Server（Streamable HTTP 无状态）：鉴权与 /v1 一致，不走 /api 的管理员会话与同源校验。
+    if (url.pathname === "/mcp") return withCors(await handleMcp(request, env, ctx), cors);
 
     if (url.pathname.startsWith("/api/")) {
       // CSRF：写操作做同源校验（配合 SameSite=Strict cookie 双保险）

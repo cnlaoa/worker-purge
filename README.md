@@ -313,6 +313,24 @@ curl -fsS "$WORKER/v1/chat/completions" \
 
 跨协议转换只处理文本：`/v1/messages` 接收 Anthropic Messages 形状，响应统一为 [OI] 格式，带工具调用或非文本内容时直接 400。Gemini 上游按 [OI] 兼容协议访问，不是原生适配器。
 
+### MCP 接入
+
+网关本身也是一个 MCP Server：`POST /mcp`，Streamable HTTP 无状态模式（协议版本 2025-03-26），鉴权与 `/v1` 一致，用管理台签发的 `gw_…` 密钥。`GET /mcp` 返回 405（无状态模式不支持 SSE 流）。工具只有两个：`chat`（非流式，走现有路由、白名单与破甲注入）和 `list_models`（该密钥实际可路由的模型目录）。模型返回的工具调用（`tool_calls`）暂不支持，会以工具错误返回。
+
+```json
+{
+  "mcpServers": {
+    "worker-purge": {
+      "type": "http",
+      "url": "https://<worker>/mcp",
+      "headers": { "Authorization": "Bearer gw_..." }
+    }
+  }
+}
+```
+
+Claude Code 也可以用命令行接入：`claude mcp add --transport http worker-purge https://<worker>/mcp --header "Authorization: Bearer gw_..."`。密钥只放在你自己的客户端配置里，不要提交到仓库。
+
 ## 加密、记录与访问控制
 
 - **密文入库。** 上游 API Key 用 `MASTER_ENCRYPTION_KEY` 经 HKDF 派生密钥后 AES-GCM 加密；客户端令牌只存哈希，创建时显示一次，之后无法再读回。
